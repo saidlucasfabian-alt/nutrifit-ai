@@ -36,7 +36,7 @@
           <h1 class="text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
             NutriFit AI
             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">MÓVIL</span>
-            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v21 ↻</button>
+            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v22 ↻</button>
           </h1>
           <p class="text-[10px] text-slate-400 leading-tight">Método Vedrovnik + Google AI Pro</p>
         </div>
@@ -714,6 +714,14 @@
               <option value="definicion_perder_grasa">🔥 Definición (Perder Grasa)</option>
               <option value="mantenimiento">⚖️ Mantenimiento</option>
             </select>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="metaAguaManual" class="text-slate-400">💧 Meta de agua diaria opcional (L)</label>
+              <button type="button" onclick="limpiarMetaAguaManual()" class="text-[10px] text-sky-400 hover:underline font-semibold">Usar automática</button>
+            </div>
+            <input type="number" id="metaAguaManual" step="0.1" min="1.5" max="5.5" placeholder="Automática según peso e IMC (ej: 3.0)" oninput="recalcularPerfilSilencioso()" onchange="recalcularPerfilSilencioso()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white">
           </div>
 
           <!-- Panel de Evaluación Médica y Deportiva (ISSN + Navy + WHtR + Katch-McArdle) -->
@@ -1616,6 +1624,10 @@
       perfil.cadera = leerNumeroOpcional('cadera');
       perfil.brazo = leerNumeroOpcional('brazo');
       perfil.muslo = leerNumeroOpcional('muslo');
+      const manualAgua = leerNumeroOpcional('metaAguaManual');
+      perfil.metaAguaManualL = (manualAgua !== null && manualAgua >= 1.5 && manualAgua <= 5.5)
+        ? Math.round(manualAgua * 100) / 100
+        : null;
 
       const med = calcularMetricasMedicas(perfil);
       perfil.imc = med.imc;
@@ -1658,6 +1670,13 @@
       actualizarDashboardDiario();
     }
 
+    function limpiarMetaAguaManual() {
+      const inp = document.getElementById('metaAguaManual');
+      if (inp) inp.value = '';
+      perfil.metaAguaManualL = null;
+      recalcularPerfilSilencioso();
+    }
+
     function aplicarAjusteCaloricoAdaptativo(deltaKcal) {
       const d = Math.round(Number(deltaKcal) || 0);
       if (!d) return;
@@ -1690,6 +1709,10 @@
       }
       const protKg = (perfil.proteinas / (perfil.peso || 75)).toFixed(1);
       const metaAguaL = (calcularMetaAguaDiariaMl() / 1000).toFixed(2);
+      const esAguaManual = Boolean(perfil.metaAguaManualL && perfil.metaAguaManualL >= 1.5 && perfil.metaAguaManualL <= 5.5);
+      const descAgua = esAguaManual
+        ? '(Manual personalizada)'
+        : '(Automática suave por peso/IMC + extra días de deporte • EFSA/BHI)';
       box.innerHTML = `
         <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
           <span class="font-bold text-emerald-400">🩺 Evaluación Médica (ISSN + U.S. Navy)</span>
@@ -1702,7 +1725,7 @@
           <div><span class="text-slate-400">Masa Magra:</span> <strong class="text-emerald-400">${med.lbm !== null ? med.lbm + ' kg' : '-'}</strong></div>
           <div class="col-span-2"><span class="text-slate-400">Índice Cintura/Altura:</span> ${estadoWhtr}</div>
           <div class="col-span-2 text-slate-400">Proteína objetivo: <strong class="text-blue-400">${perfil.proteinas}g/día (${protKg} g/kg)</strong> • Dosis ISSN: 20–40g cada 3–4h</div>
-          <div class="col-span-2 text-slate-400">💧 Meta hídrica diaria: <strong class="text-sky-300">${metaAguaL} L/día</strong> <span class="text-[10px]">(30–35 ml/kg + actividad${perfil.objetivo === 'definicion_perder_grasa' ? ' + apoyo déficit' : ''} • EFSA/BHI)</span></div>
+          <div class="col-span-2 text-slate-400">💧 Meta hídrica diaria: <strong class="text-sky-300">${metaAguaL} L/día</strong> <span class="text-[10px]">${descAgua}</span></div>
         </div>
       `;
     }
@@ -3018,6 +3041,7 @@
         edad: perfil.edad, genero: perfil.genero, peso: perfil.peso, altura: perfil.altura,
         cuello: perfil.cuello, cintura: perfil.cintura, cadera: perfil.cadera, brazo: perfil.brazo, muslo: perfil.muslo,
         actividad: perfil.actividad, objetivo: perfil.objetivo,
+        metaAguaManual: perfil.metaAguaManualL,
         diaControlSemanal: perfil.diaControlSemanal || 'Lunes'
       };
       Object.entries(campos).forEach(([id, val]) => {
@@ -4441,15 +4465,25 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       renderizarDiario();
     }
 
-    function calcularMetaAguaDiariaMl() {
+    function calcularMetaAguaDiariaMl(fechaStr = null) {
+      const manualL = Number(perfil.metaAguaManualL);
+      if (Number.isFinite(manualL) && manualL >= 1.5 && manualL <= 5.5) {
+        return Math.min(5500, Math.max(1500, Math.round((manualL * 1000) / 50) * 50));
+      }
       const peso = Number(perfil.peso) || 75;
       const med = calcularMetricasMedicas(perfil);
-      // En IMC >= 30 se usa 30 ml/kg (el tejido adiposo retiene menos agua); en resto 35 ml/kg
-      const basePorKg = (med.imc && med.imc >= 30) ? 30 : 35;
+      // Curva suave según IMC (25 -> 33 ml/kg hasta 35 -> 26 ml/kg) sin saltos bruscos en IMC 30.
+      // Calibrada a ingesta de bebidas (descontando ~20% aportado por alimentos según EFSA/NASEM).
+      const imcClamped = Math.min(35, Math.max(25, Number(med.imc) || 25));
+      const basePorKg = 33 - ((imcClamped - 25) / 10) * 7;
       let meta = peso * basePorKg;
-      const extrasAct = { sedentario: 0, ligero: 250, moderado: 450, intenso: 750 };
-      meta += (extrasAct[perfil.actividad] !== undefined ? extrasAct[perfil.actividad] : 350);
-      if (perfil.objetivo === 'definicion_perder_grasa') meta += 250; // Apoyo saciedad pre-comida en pérdida de peso
+      const extrasAct = { sedentario: 0, ligero: 150, moderado: 250, intenso: 400 };
+      meta += (extrasAct[perfil.actividad] !== undefined ? extrasAct[perfil.actividad] : 200);
+      if (perfil.objetivo === 'definicion_perder_grasa') meta += 150;
+      if (fechaStr && typeof calcularResumenDeportesPorFecha === 'function') {
+        const extraDep = Math.min(1000, Number(calcularResumenDeportesPorFecha(fechaStr).aguaExtraMl) || 0);
+        meta += extraDep;
+      }
       meta = Math.round(meta / 50) * 50;
       return Math.min(4500, Math.max(2000, meta));
     }
@@ -4493,7 +4527,11 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
 
     function calcularHidratacionPorFecha(fechaStr) {
       const f = fechaStr || fechaHoyLocal();
-      const metaMl = calcularMetaAguaDiariaMl();
+      const esManual = Number.isFinite(Number(perfil.metaAguaManualL)) && Number(perfil.metaAguaManualL) >= 1.5 && Number(perfil.metaAguaManualL) <= 5.5;
+      const extraDeporteMl = (!esManual && typeof calcularResumenDeportesPorFecha === 'function')
+        ? Math.min(1000, Number(calcularResumenDeportesPorFecha(f).aguaExtraMl) || 0)
+        : 0;
+      const metaMl = calcularMetaAguaDiariaMl(f);
       const agua = getAguaPorFecha(f);
       const aguaPuraMl = Number(agua.totalMl) || 0;
       let infusionesMl = 0;
@@ -4512,7 +4550,7 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       const totalEfectivoMl = aguaPuraMl + infusionesMl;
       const restanteMl = Math.max(0, metaMl - totalEfectivoMl);
       const pct = metaMl > 0 ? Math.min(100, Math.round((totalEfectivoMl / metaMl) * 100)) : 0;
-      return { metaMl, aguaPuraMl, infusionesMl, totalEfectivoMl, restanteMl, pct, vasosAgua: agua.vasos };
+      return { metaMl, aguaPuraMl, infusionesMl, totalEfectivoMl, restanteMl, pct, vasosAgua: agua.vasos, extraDeporteMl, esManual };
     }
 
     function mostrarToastAccesoRapido(texto, mostrarCamara = false) {
@@ -6653,9 +6691,14 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         consEl.innerText = `${(hid.totalEfectivoMl / 1000).toFixed(2)} / ${(hid.metaMl / 1000).toFixed(2)} L`;
       }
       if (desgEl) {
-        desgEl.innerText = hid.infusionesMl > 0
-          ? `(Agua ${(hid.aguaPuraMl / 1000).toFixed(2)}L + Infus. ${(hid.infusionesMl / 1000).toFixed(2)}L)`
-          : '';
+        const partesDesg = [];
+        if (hid.infusionesMl > 0) {
+          partesDesg.push(`Agua ${(hid.aguaPuraMl / 1000).toFixed(2)}L + Infus. ${(hid.infusionesMl / 1000).toFixed(2)}L`);
+        }
+        if (hid.extraDeporteMl > 0) {
+          partesDesg.push(`+${(hid.extraDeporteMl / 1000).toFixed(2)}L dep.`);
+        }
+        desgEl.innerText = partesDesg.length ? `(${partesDesg.join(' • ')})` : '';
       }
       if (barAgua) {
         barAgua.style.width = hid.pct + '%';
@@ -6791,7 +6834,7 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
 
       const resDiaEl = document.getElementById('diarioResumenDia');
       if (resDiaEl) {
-        const aguaDia = getAguaPorFecha(fecha);
+        const hidDia = calcularHidratacionPorFecha(fecha);
         const sum = comidas.reduce((acc, c) => ({
           cal: acc.cal + (c.calorias || 0),
           prot: acc.prot + (c.proteinas || 0),
@@ -6803,7 +6846,11 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
           <div><span class="text-blue-400 block">Prot</span><strong class="text-white">${Math.round(sum.prot)}g</strong></div>
           <div><span class="text-amber-400 block">Carbos</span><strong class="text-white">${Math.round(sum.carb)}g</strong></div>
           <div><span class="text-rose-400 block">Grasas</span><strong class="text-white">${Math.round(sum.gras)}g</strong></div>
-          <div><span class="text-sky-400 block">💧 Agua</span><strong class="text-sky-300">${aguaDia.vasos}v (${(aguaDia.totalMl / 1000).toFixed(1)}L)</strong></div>
+          <div>
+            <span class="text-sky-400 block">💧 Hidrat.</span>
+            <strong class="text-sky-300">${(hidDia.totalEfectivoMl / 1000).toFixed(2)}L</strong>
+            <span class="block text-[9px] text-sky-200/75 leading-tight">${hidDia.infusionesMl > 0 ? `${(hidDia.aguaPuraMl / 1000).toFixed(1)}a+${(hidDia.infusionesMl / 1000).toFixed(1)}i` : `${hidDia.vasosAgua}v/${(hidDia.metaMl / 1000).toFixed(1)}L`}</span>
+          </div>
         `;
       }
       renderizarCalidadYAyunoEnContenedor('diarioCalidadYAyuno', comidas, fecha, true);
@@ -6815,8 +6862,8 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       cont.innerHTML = '';
 
       if (!esHoy && comidas.length === 0) {
-        const aguaHist = getAguaPorFecha(fecha);
-        cont.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No hay comidas registradas para el ${partes[2]}/${partes[1]}/${partes[0]}${aguaHist.vasos > 0 ? ` (💧 ${aguaHist.vasos} vasos de agua)` : ''}.</p>`;
+        const hidHist = calcularHidratacionPorFecha(fecha);
+        cont.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No hay comidas registradas para el ${partes[2]}/${partes[1]}/${partes[0]}${hidHist.totalEfectivoMl > 0 ? ` (💧 ${(hidHist.totalEfectivoMl / 1000).toFixed(2)} L hidratación)` : ''}.</p>`;
         const pastBtnEmpty = document.createElement('button');
         pastBtnEmpty.type = 'button';
         pastBtnEmpty.onclick = () => irACargarEnFecha(fecha);
