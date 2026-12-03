@@ -36,7 +36,7 @@
           <h1 class="text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
             NutriFit AI
             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">MÓVIL</span>
-            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v24 ↻</button>
+            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v25 ↻</button>
           </h1>
           <p class="text-[10px] text-slate-400 leading-tight">Método Vedrovnik + Google AI Pro</p>
         </div>
@@ -791,6 +791,17 @@
           </div>
         </div>
 
+        <!-- Selector de fecha completo para cargar deportes olvidados de cualquier semana -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-1.5">
+            <button type="button" onclick="moverDiaDeportes(-1)" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 font-bold active:scale-95">◀ Ant.</button>
+            <input type="date" id="deportesFechaPicker" onchange="seleccionarFechaDeportes(this.value)" class="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white font-bold text-center" aria-label="Fecha de deporte">
+            <button type="button" onclick="moverDiaDeportes(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 font-bold active:scale-95">Sig. ▶</button>
+            <button type="button" onclick="seleccionarFechaDeportes(fechaHoyLocal())" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] text-emerald-400 font-bold active:scale-95">Hoy</button>
+          </div>
+          <div id="deportesDiasConDatos" class="flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+        </div>
+
         <div id="resumenDeportesTab" class="grid grid-cols-3 gap-2 text-center"></div>
 
         <!-- Selector de tiempo + grilla de registro rápido con calorías estimadas -->
@@ -1411,6 +1422,7 @@
     let comidasActivas = ["Almuerzo", "Merienda", "Cena"];
     let controlPospuestoHoy = false;
     let fechaPrincipalSeleccionada = null;
+    let fechaDeportesSeleccionada = null;
     let bebidasExpandido = false;
     let deportesExpandido = false;
     let minutosDeporteSeleccionados = 60;
@@ -2928,6 +2940,24 @@
               rangoCorto: (ev.fecha || '').split('-').reverse().slice(0, 2).join('/')
             };
           }
+        }
+      }
+
+      if (cierreObj && cierreObj.fechaInicio && cierreObj.fechaFin) {
+        const depVivo = resumirDeportesPorRango(cierreObj.fechaInicio, cierreObj.fechaFin);
+        if (depVivo.totalMin !== (Number(cierreObj.totalMinDeporte) || 0) || depVivo.totalKcal !== (Number(cierreObj.totalKcalDeporte) || 0)) {
+          const bal = Number(cierreObj.balance) || 0;
+          const neto = bal + depVivo.totalKcal;
+          const est = (cierreObj.dias === 0 && depVivo.totalKcal === 0)
+            ? 'sin_datos'
+            : (bal >= 0 ? 'en_meta' : (depVivo.totalKcal <= 0 ? 'excedido' : (neto >= 0 ? 'compensado' : 'parcial')));
+          cierreObj = {
+            ...cierreObj,
+            totalMinDeporte: depVivo.totalMin,
+            totalKcalDeporte: depVivo.totalKcal,
+            balanceNetoConDeporte: neto,
+            estadoCompensacion: est
+          };
         }
       }
 
@@ -4629,6 +4659,11 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         } else if (k && k.startsWith('nutrifit_agua_')) {
           const f = k.replace('nutrifit_agua_', '');
           if (/^\d{4}-\d{2}-\d{2}$/.test(f) && getAguaPorFecha(f).vasos > 0) fechas.push(f);
+        } else if (k && k.startsWith('nutrifit_deportes_')) {
+          const f = k.replace('nutrifit_deportes_', '');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(f) && typeof getDeportesPorFecha === 'function' && getDeportesPorFecha(f).length > 0) {
+            fechas.push(f);
+          }
         }
       }
       const hoy = fechaHoyLocal();
@@ -5554,13 +5589,50 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       setDeportesPorFecha(f, lista);
       sincronizarEntrenoDesdeDeportes(f);
       const esHoy = (f === fechaHoyLocal());
-      const sufFecha = esHoy ? 'hoy' : f.split('-').reverse().slice(0, 2).join('/');
+      const sufFecha = esHoy ? 'hoy' : f.split('-').reverse().join('/');
       mostrarFeedbackDeporte(`✓ ${dep.icono || '🏅'} ${dep.nombre}: +${min} min (~${kcal} kcal est.) registrado ${sufFecha}.`);
       actualizarDashboardDiario();
       renderizarDiario();
+      renderizarEvaluacionesSemanales();
       if (!document.getElementById('sec-deportes')?.classList.contains('hidden')) {
         renderizarSolapaDeportes();
       }
+    }
+
+    function listarFechasConDeportes() {
+      const fechas = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('nutrifit_deportes_')) {
+          const f = k.replace('nutrifit_deportes_', '');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(f) && getDeportesPorFecha(f).length > 0) fechas.push(f);
+        }
+      }
+      const hoy = fechaHoyLocal();
+      if (!fechas.includes(hoy)) fechas.push(hoy);
+      return [...new Set(fechas)].sort((a, b) => b.localeCompare(a));
+    }
+
+    function seleccionarFechaDeportes(fechaStr) {
+      fechaDeportesSeleccionada = fechaStr || fechaHoyLocal();
+      renderizarSolapaDeportes();
+    }
+
+    function moverDiaDeportes(deltaDias) {
+      const base = fechaDeportesSeleccionada || fechaPrincipalSeleccionada || fechaHoyLocal();
+      fechaDeportesSeleccionada = sumarDiasLocal(base, deltaDias);
+      renderizarSolapaDeportes();
+    }
+
+    function irACargarDeporteEnFecha(fechaStr) {
+      fechaDeportesSeleccionada = fechaStr || fechaHoyLocal();
+      cambiarSeccion('deportes');
+      setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 60);
+    }
+
+    function registrarSesionDeporteDesdeSolapa(deporteId) {
+      const fechaRef = fechaDeportesSeleccionada || fechaPrincipalSeleccionada || fechaHoyLocal();
+      registrarSesionDeporte(deporteId, minutosDeporteSeleccionados, fechaRef);
     }
 
     function quitarUltimaSesionDeporte(deporteId, fechaOverride = null) {
@@ -5574,13 +5646,14 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       mostrarFeedbackDeporte(`↺ Se quitó ${quitada.icono || '🏅'} ${quitada.nombre} (${quitada.minutos}m).`);
       actualizarDashboardDiario();
       renderizarDiario();
+      renderizarEvaluacionesSemanales();
       if (!document.getElementById('sec-deportes')?.classList.contains('hidden')) {
         renderizarSolapaDeportes();
       }
     }
 
     function borrarSesionDeporte(sesionId, fechaOverride = null) {
-      const f = fechaOverride || fechaPrincipalSeleccionada || fechaHoyLocal();
+      const f = fechaOverride || fechaDeportesSeleccionada || fechaPrincipalSeleccionada || fechaHoyLocal();
       const lista = getDeportesPorFecha(f);
       const nueva = lista.filter(s => s.id !== sesionId);
       if (nueva.length === lista.length) return;
@@ -5589,6 +5662,7 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       mostrarFeedbackDeporte('↺ Sesión de deporte eliminada.');
       actualizarDashboardDiario();
       renderizarDiario();
+      renderizarEvaluacionesSemanales();
       if (!document.getElementById('sec-deportes')?.classList.contains('hidden')) {
         renderizarSolapaDeportes();
       }
@@ -5617,7 +5691,7 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         const kcalEst = calcularKcalDeporte(d.met, minutosDeporteSeleccionados);
         const esPrincipal = d.activo !== false;
         return `
-          <button type="button" onclick="registrarSesionDeporte('${escHtmlDep(d.id)}', minutosDeporteSeleccionados)" class="text-left rounded-2xl border ${esPrincipal ? 'border-emerald-500/40 bg-slate-900' : 'border-slate-800 bg-slate-900/70'} hover:border-emerald-400/70 p-2.5 space-y-1 active:scale-95 transition">
+          <button type="button" onclick="registrarSesionDeporteDesdeSolapa('${escHtmlDep(d.id)}')" class="text-left rounded-2xl border ${esPrincipal ? 'border-emerald-500/40 bg-slate-900' : 'border-slate-800 bg-slate-900/70'} hover:border-emerald-400/70 p-2.5 space-y-1 active:scale-95 transition">
             <div class="flex items-center justify-between gap-1">
               <span class="text-xs font-extrabold text-white truncate">${escHtmlDep(d.icono)} ${escHtmlDep(d.nombre)}</span>
               ${esPrincipal ? '<span class="text-[9px] text-emerald-400 font-black shrink-0" title="Principal">★</span>' : ''}
@@ -5752,9 +5826,12 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
 
       box.innerHTML = `
         <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-2.5 space-y-1.5">
-          <div class="flex items-center justify-between text-[11px]">
+          <div class="flex items-center justify-between gap-2 text-[11px]">
             <span class="font-extrabold text-emerald-300">🏃 Actividad del día: ${res.totalMin} min • ~${res.totalKcal} kcal</span>
-            ${res.aguaExtraMl > 0 ? `<span class="text-[10px] text-sky-300 font-semibold">+💧 ${res.aguaExtraMl}ml sudor est.</span>` : ''}
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${res.aguaExtraMl > 0 ? `<span class="text-[10px] text-sky-300 font-semibold">+💧 ${res.aguaExtraMl}ml</span>` : ''}
+              <button type="button" onclick="irACargarDeporteEnFecha('${escHtmlDep(f)}')" class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 active:scale-95">+ Sumar</button>
+            </div>
           </div>
           <div class="space-y-1">${itemsHtml}</div>
         </div>
@@ -5763,12 +5840,31 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
 
     function renderizarSolapaDeportes() {
       const hoyReal = fechaHoyLocal();
-      const fechaRef = fechaPrincipalSeleccionada || hoyReal;
+      const fechaRef = fechaDeportesSeleccionada || fechaPrincipalSeleccionada || hoyReal;
+      fechaDeportesSeleccionada = fechaRef;
       const esHoy = (fechaRef === hoyReal);
-      const fechaCorta = fechaRef.split('-').reverse().slice(0, 2).join('/');
+      const partes = fechaRef.split('-');
+      const fechaCorta = partes.length === 3 ? `${partes[2]}/${partes[1]}` : fechaRef;
+      const fechaCompleta = partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : fechaRef;
 
       const badge = document.getElementById('badgeFechaDeportes');
-      if (badge) badge.innerText = esHoy ? 'Hoy' : fechaCorta;
+      if (badge) badge.innerText = esHoy ? 'Hoy' : fechaCompleta;
+
+      const picker = document.getElementById('deportesFechaPicker');
+      if (picker) picker.value = fechaRef;
+
+      const chipsDep = document.getElementById('deportesDiasConDatos');
+      if (chipsDep) {
+        const fechas = listarFechasConDeportes();
+        chipsDep.innerHTML = fechas.slice(0, 10).map(f => {
+          const p = f.split('-');
+          const lbl = (f === hoyReal) ? 'Hoy' : `${p[2]}/${p[1]}`;
+          const activeCls = (f === fechaRef)
+            ? 'bg-emerald-500 text-slate-950 font-extrabold border-emerald-400'
+            : 'bg-slate-900 text-slate-300 font-semibold border-slate-800';
+          return `<button type="button" onclick="seleccionarFechaDeportes('${f}')" class="shrink-0 px-2.5 py-1 rounded-lg text-[10px] border ${activeCls}">${lbl}</button>`;
+        }).join('');
+      }
 
       const res = calcularResumenDeportesPorFecha(fechaRef);
       const pesoRef = Number(perfil.peso) || 75;
@@ -6869,6 +6965,7 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       const hoy = fechaHoyLocal();
       fechaPrincipalSeleccionada = (!fechaStr || fechaStr === hoy) ? hoy : fechaStr;
       fechaDiarioSeleccionada = fechaPrincipalSeleccionada;
+      fechaDeportesSeleccionada = fechaPrincipalSeleccionada;
       actualizarDashboardDiario();
     }
 
@@ -7593,6 +7690,13 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         pastBtnEmpty.className = 'w-full py-2.5 rounded-2xl border border-dashed border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-bold active:scale-95';
         pastBtnEmpty.innerText = `📅 + Cargar comida olvidada del ${partes[2]}/${partes[1]}`;
         cont.appendChild(pastBtnEmpty);
+
+        const pastDepEmpty = document.createElement('button');
+        pastDepEmpty.type = 'button';
+        pastDepEmpty.onclick = () => irACargarDeporteEnFecha(fecha);
+        pastDepEmpty.className = 'w-full py-2.5 rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-bold active:scale-95';
+        pastDepEmpty.innerText = `🏃 + Cargar deporte olvidado del ${partes[2]}/${partes[1]}`;
+        cont.appendChild(pastDepEmpty);
         return;
       }
 
@@ -7654,6 +7758,13 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         colBtn.className = 'w-full py-2.5 rounded-2xl border border-dashed border-violet-500/40 bg-violet-500/10 text-violet-300 text-xs font-bold active:scale-95';
         colBtn.innerText = '🍎 + Agregar Colación (entre comidas)';
         cont.appendChild(colBtn);
+
+        const depHoyBtn = document.createElement('button');
+        depHoyBtn.type = 'button';
+        depHoyBtn.onclick = () => irACargarDeporteEnFecha(fecha);
+        depHoyBtn.className = 'w-full py-2.5 rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-bold active:scale-95';
+        depHoyBtn.innerText = '🏃 + Cargar deporte hoy';
+        cont.appendChild(depHoyBtn);
       } else {
         const pastBtn = document.createElement('button');
         pastBtn.type = 'button';
@@ -7661,6 +7772,13 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
         pastBtn.className = 'w-full py-2.5 rounded-2xl border border-dashed border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-bold active:scale-95';
         pastBtn.innerText = `📅 + Cargar comida olvidada del ${partes[2]}/${partes[1]}`;
         cont.appendChild(pastBtn);
+
+        const pastDepBtn = document.createElement('button');
+        pastDepBtn.type = 'button';
+        pastDepBtn.onclick = () => irACargarDeporteEnFecha(fecha);
+        pastDepBtn.className = 'w-full py-2.5 rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-bold active:scale-95';
+        pastDepBtn.innerText = `🏃 + Cargar deporte olvidado del ${partes[2]}/${partes[1]}`;
+        cont.appendChild(pastDepBtn);
       }
 
       hidratarMiniaturasFotos(cont);
