@@ -36,7 +36,7 @@
           <h1 class="text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
             NutriFit AI
             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">MÓVIL</span>
-            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v22 ↻</button>
+            <button type="button" onclick="forzarActualizacionApp()" class="text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2 py-0.5 rounded-full border border-slate-700 active:scale-95" title="Actualizar app">v24 ↻</button>
           </h1>
           <p class="text-[10px] text-slate-400 leading-tight">Método Vedrovnik + Google AI Pro</p>
         </div>
@@ -740,16 +740,20 @@
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
               <i class="fa-solid fa-chart-line text-emerald-400"></i> Seguimiento Semanal
             </h3>
-            <p id="subtituloInicioSeguimiento" class="text-[11px] text-slate-400">Comparativa automática desde que arrancaste</p>
+            <p id="subtituloInicioSeguimiento" class="text-[11px] text-slate-400">Comparativa automática desde tu registro inicial</p>
           </div>
           <button type="button" onclick="guardarEvaluacionSemanal()" class="bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 font-bold px-3 py-2 rounded-xl text-[11px] active:scale-95 shrink-0">
             📸 Registrar Semana
           </button>
         </div>
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-950 border border-slate-800 rounded-2xl p-1 text-[11px]">
+          <button type="button" id="btnVistaSemSimplificada" onclick="cambiarVistaSeguimientoSemanal('simplificada')" class="py-1.5 px-2 rounded-xl font-bold text-slate-300 transition">📋 Simplificado</button>
+          <button type="button" id="btnVistaSemAmpliada" onclick="cambiarVistaSeguimientoSemanal('ampliada')" class="py-1.5 px-2 rounded-xl font-extrabold bg-emerald-500 text-slate-950 transition">🔎 Ampliado</button>
+        </div>
         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
           <div>
-            <span class="font-bold text-white block">📅 Día fijo de control semanal</span>
-            <span class="text-[10px] text-slate-400">Alerta obligatoria ese día para llevar tu registro</span>
+            <span class="font-bold text-white block">📅 Día fijo de corte semanal</span>
+            <span class="text-[10px] text-slate-400">Día de corte semanal: cierra el balance y reinicia el ciclo a 0</span>
           </div>
           <select id="diaControlSemanal" onchange="cambiarDiaControlSemanal(this.value)" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-emerald-400 font-bold">
             <option value="Lunes">Lunes</option>
@@ -761,11 +765,13 @@
             <option value="Domingo">Domingo</option>
           </select>
         </div>
-        <div id="panelBalanceSemanal" class="space-y-2.5"></div>
-        <div id="panelCoachingAdaptativo" class="space-y-2.5"></div>
-        <div id="graficosEvolucionPanel" class="space-y-3"></div>
         <div id="resumenEvolucionSemanal" class="space-y-2"></div>
         <div id="listaEvaluacionesSemanales" class="space-y-2"></div>
+        <div id="graficosEvolucionPanel" class="space-y-3"></div>
+        <div id="bloqueAnaliticaAmpliada" class="space-y-3">
+          <div id="panelBalanceSemanal" class="space-y-2.5"></div>
+          <div id="panelCoachingAdaptativo" class="space-y-2.5"></div>
+        </div>
       </div>
     </div>
 
@@ -1061,6 +1067,7 @@
           <p id="subtituloModalControl" class="text-[11px] text-slate-400 mt-0.5">Actualizá tus medidas para registrar la evolución y recalcular tus metas médicas.</p>
         </div>
       </div>
+      <div id="resumenCierreSemanalModal" class="hidden bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-[11px]"></div>
       <div class="grid grid-cols-2 gap-2 text-xs">
         <label class="text-[11px] text-slate-300">Peso actual (kg)
           <input id="ctrlPeso" type="number" step="0.1" class="w-full mt-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-bold">
@@ -2660,26 +2667,401 @@
       `;
     }
 
+    function formatearVeredictoDeporte(pw) {
+      if (!pw || (pw.dias === 0 && pw.totalKcalDeporte === 0)) {
+        return { texto: 'Sin datos', cls: 'text-slate-400', etiquetaCal: 'Sin datos', clsCal: 'text-slate-400' };
+      }
+      const absBal = Math.abs(pw.balance || 0).toLocaleString();
+      const etiquetaCal = pw.balance >= 0 ? `+${pw.balance.toLocaleString()} a favor` : `⚠️ +${absBal} extra`;
+      const clsCal = pw.balance >= 0 ? 'text-emerald-400' : 'text-amber-300';
+      if (pw.estadoCompensacion === 'en_meta') {
+        const netPos = (pw.balanceNetoConDeporte || 0).toLocaleString();
+        return {
+          texto: pw.totalKcalDeporte > 0 ? `✅ En meta (+${netPos})` : '✅ En meta',
+          cls: 'text-emerald-400',
+          etiquetaCal,
+          clsCal
+        };
+      }
+      if (pw.estadoCompensacion === 'compensado') {
+        return {
+          texto: `✅ Compensado (+${(pw.balanceNetoConDeporte || 0).toLocaleString()})`,
+          cls: 'text-emerald-300',
+          etiquetaCal,
+          clsCal
+        };
+      }
+      if (pw.estadoCompensacion === 'parcial') {
+        return {
+          texto: `⚠️ +${Math.abs(pw.balanceNetoConDeporte || 0).toLocaleString()} netas`,
+          cls: 'text-amber-300',
+          etiquetaCal,
+          clsCal
+        };
+      }
+      return {
+        texto: `⚠️ +${absBal} extra`,
+        cls: 'text-rose-300',
+        etiquetaCal,
+        clsCal
+      };
+    }
+
+    const semanasExpandidas = new Set();
+    let todasSemanasExpandido = false;
+
+    function obtenerVistaSeguimientoSemanal() {
+      const saved = localStorage.getItem('nutrifit_vista_semanal');
+      return saved === 'simplificada' ? 'simplificada' : 'ampliada';
+    }
+
+    function aplicarEstadoVistaSemanal(modo = null) {
+      const vista = modo || obtenerVistaSeguimientoSemanal();
+      const bloqueAmp = document.getElementById('bloqueAnaliticaAmpliada');
+      if (bloqueAmp) bloqueAmp.classList.toggle('hidden', vista === 'simplificada');
+
+      const btnSim = document.getElementById('btnVistaSemSimplificada');
+      const btnAmp = document.getElementById('btnVistaSemAmpliada');
+      if (btnSim && btnAmp) {
+        if (vista === 'simplificada') {
+          btnSim.className = 'py-1.5 px-2 rounded-xl font-extrabold bg-emerald-500 text-slate-950 transition';
+          btnAmp.className = 'py-1.5 px-2 rounded-xl font-bold text-slate-300 transition';
+        } else {
+          btnSim.className = 'py-1.5 px-2 rounded-xl font-bold text-slate-300 transition';
+          btnAmp.className = 'py-1.5 px-2 rounded-xl font-extrabold bg-emerald-500 text-slate-950 transition';
+        }
+      }
+    }
+
+    function cambiarVistaSeguimientoSemanal(modo) {
+      const vista = modo === 'simplificada' ? 'simplificada' : 'ampliada';
+      localStorage.setItem('nutrifit_vista_semanal', vista);
+      if (vista === 'simplificada') {
+        todasSemanasExpandido = false;
+        semanasExpandidas.clear();
+      } else {
+        todasSemanasExpandido = true;
+      }
+      aplicarEstadoVistaSemanal(vista);
+      renderizarEvaluacionesSemanales();
+    }
+
+    function toggleDetalleSemana(evId) {
+      const key = String(evId);
+      if (todasSemanasExpandido) {
+        // Al venir de "todas expandidas", pasa a control individual dejando abiertas las demás menos esta
+        const lista = JSON.parse(localStorage.getItem("nutrifit_evaluaciones") || "[]");
+        todasSemanasExpandido = false;
+        semanasExpandidas.clear();
+        lista.forEach(x => {
+          if (String(x.id) !== key) semanasExpandidas.add(String(x.id));
+        });
+      } else if (semanasExpandidas.has(key)) {
+        semanasExpandidas.delete(key);
+      } else {
+        semanasExpandidas.add(key);
+      }
+      renderizarEvaluacionesSemanales();
+    }
+
+    function toggleExpandirTodasSemanas() {
+      todasSemanasExpandido = !todasSemanasExpandido;
+      if (!todasSemanasExpandido) semanasExpandidas.clear();
+      renderizarEvaluacionesSemanales();
+    }
+
+    function normalizarEvaluacionesConSemanas(listaRaw, fechaInicioStored = null) {
+      const sorted = [...(listaRaw || [])].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+      if (sorted.length === 0) {
+        const hoy = fechaHoyLocal();
+        const base = fechaInicioStored || hoy;
+        const diff = Math.max(0, diasEntreFechasLocal(base, hoy));
+        return { items: [], fechaBase: base, semanaEnCurso: Math.floor(diff / 7) + 1 };
+      }
+
+      const primera = sorted[0];
+      let fechaBase = primera.fecha;
+      if (fechaInicioStored && fechaInicioStored.localeCompare(fechaBase) < 0) {
+        fechaBase = fechaInicioStored;
+      }
+      if (primera.cierreSemanal && primera.cierreSemanal.dias > 0 && primera.cierreSemanal.fechaInicio) {
+        if (primera.cierreSemanal.fechaInicio.localeCompare(fechaBase) < 0) {
+          fechaBase = primera.cierreSemanal.fechaInicio;
+        }
+      }
+
+      let prevSem = -1;
+      const items = sorted.map((ev, idx) => {
+        const diff = Math.max(0, diasEntreFechasLocal(fechaBase, ev.fecha));
+        const tieneCierrePrevio = Boolean(
+          ev.cierreSemanal && ev.cierreSemanal.dias > 0 && ev.cierreSemanal.fechaInicio &&
+          diasEntreFechasLocal(ev.cierreSemanal.fechaInicio, ev.fecha) >= 5
+        );
+        let semNum;
+        if (ev.esInicio === true) {
+          semNum = 0;
+        } else if (idx === 0 && diff < 5 && !tieneCierrePrevio) {
+          semNum = 0;
+        } else {
+          semNum = Math.max(Math.max(1, prevSem + 1), Math.floor((diff + 2) / 7));
+        }
+        prevSem = semNum;
+        return {
+          ...ev,
+          semNum,
+          esInicio: semNum === 0,
+          etiquetaSem: semNum === 0 ? 'Inicio' : `Sem ${semNum}`,
+          tituloSem: semNum === 0 ? 'Reg. Inicial' : `Semana ${semNum}`
+        };
+      });
+
+      const hoy = fechaHoyLocal();
+      const diffHoy = Math.max(0, diasEntreFechasLocal(fechaBase, hoy));
+      const ultSem = items[items.length - 1].semNum;
+      const semanaEnCurso = Math.max(ultSem + 1, Math.floor(diffHoy / 7) + 1);
+      return { items, fechaBase, semanaEnCurso };
+    }
+
+    function calcularResumenRangoFechas(fechaIniStr, fechaFinStr) {
+      const fechas = [];
+      let cursor = fechaIniStr;
+      for (let i = 0; i < 14 && cursor.localeCompare(fechaFinStr) <= 0; i++) {
+        fechas.push(cursor);
+        cursor = sumarDiasLocal(cursor, 1);
+      }
+      if (fechas.length === 0) fechas.push(fechaFinStr);
+
+      const metaCal = Math.max(1, Number(perfil.caloriasMeta) || 2000);
+      let dias = 0, totalConsumido = 0, totalMinDeporte = 0, totalKcalDeporte = 0, diasDeporte = 0;
+      fechas.forEach(f => {
+        const diario = getDiarioPorFecha(f);
+        const calDia = diario.reduce((s, c) => s + (Number(c.calorias) || 0), 0);
+        if (diario.length > 0 && calDia > 0) {
+          dias++;
+          totalConsumido += calDia;
+        }
+        if (typeof calcularResumenDeportesPorFecha === 'function') {
+          const dep = calcularResumenDeportesPorFecha(f);
+          totalMinDeporte += Number(dep.totalMin) || 0;
+          totalKcalDeporte += Number(dep.totalKcal) || 0;
+          if (dep.sesiones && dep.sesiones.length > 0) diasDeporte++;
+        }
+      });
+
+      const metaAcum = dias * metaCal;
+      const balance = Math.round(metaAcum - totalConsumido);
+      const excedenteKcal = balance < 0 ? Math.abs(balance) : 0;
+      const promDia = dias > 0 ? Math.round(totalConsumido / dias) : 0;
+      const balanceNetoConDeporte = balance + totalKcalDeporte;
+      let estadoCompensacion = 'sin_datos';
+      if (dias > 0 || totalKcalDeporte > 0) {
+        if (balance >= 0) estadoCompensacion = 'en_meta';
+        else if (totalKcalDeporte <= 0) estadoCompensacion = 'excedido';
+        else estadoCompensacion = balanceNetoConDeporte >= 0 ? 'compensado' : 'parcial';
+      }
+      return {
+        dias, totalConsumido, metaAcum, balance, excedenteKcal, promDia, metaCal,
+        totalMinDeporte, totalKcalDeporte, diasDeporte, balanceNetoConDeporte, estadoCompensacion,
+        fechaInicio: fechas[0], fechaFin: fechas[fechas.length - 1],
+        rangoCorto: `${formatearFechaCorta(fechas[0])}–${formatearFechaCorta(fechas[fechas.length - 1])}`,
+        diaCorte: perfil.diaControlSemanal || 'Lunes', esDiaCorte: false, diasCiclo: fechas.length
+      };
+    }
+
+    function resumirDeportesPorRango(fechaIniStr, fechaFinStr) {
+      if (!fechaIniStr || !fechaFinStr) return { totalMin: 0, totalKcal: 0, porDeporte: [] };
+      const mapa = {};
+      let totalMin = 0, totalKcal = 0;
+      let cursor = fechaIniStr;
+      for (let i = 0; i < 14 && cursor.localeCompare(fechaFinStr) <= 0; i++) {
+        if (typeof getDeportesPorFecha === 'function') {
+          getDeportesPorFecha(cursor).forEach(s => {
+            const min = Number(s.minutos) || 0;
+            const kcal = Number(s.kcal) || 0;
+            totalMin += min;
+            totalKcal += kcal;
+            const k = String(s.nombre || s.deporteId || 'Deporte').trim();
+            if (!mapa[k]) mapa[k] = { nombre: k, icono: s.icono || '🏅', sesiones: 0, minutos: 0, kcal: 0 };
+            mapa[k].sesiones += 1;
+            mapa[k].minutos += min;
+            mapa[k].kcal += kcal;
+          });
+        }
+        cursor = sumarDiasLocal(cursor, 1);
+      }
+      const porDeporte = Object.values(mapa).sort((a, b) => b.kcal - a.kcal);
+      return { totalMin, totalKcal, porDeporte };
+    }
+
+    function obtenerCierreYBalanceParaSemana(ev, idx, itemsNorm) {
+      if (!ev || ev.semNum === 0) {
+        return { cierreObj: null, balObj: null };
+      }
+      let cierreObj = ev.cierreSemanal || null;
+      if (!cierreObj || (cierreObj.dias === 0 && cierreObj.totalKcalDeporte === 0)) {
+        const cierreAuto = calcularPresupuestoSemanal(ev.fecha, 'cierre');
+        if (cierreAuto.dias > 0 || cierreAuto.totalKcalDeporte > 0) {
+          cierreObj = cierreAuto;
+        } else {
+          const prevEv = idx > 0 ? itemsNorm[idx - 1] : null;
+          const iniFallback = prevEv ? prevEv.fecha : sumarDiasLocal(ev.fecha, -7);
+          const finFallback = sumarDiasLocal(ev.fecha, -1);
+          const rangoCalc = calcularResumenRangoFechas(iniFallback, finFallback);
+          if (rangoCalc.dias > 0 || rangoCalc.totalKcalDeporte > 0) {
+            cierreObj = rangoCalc;
+          } else if (ev.balanceSemanal && ev.balanceSemanal.diasConComida > 0) {
+            const b = ev.balanceSemanal;
+            const metaRef = Math.max(1, Number(perfil.caloriasMeta) || 2000);
+            const dias = Number(b.diasConComida) || 0;
+            const totalCons = Math.round((Number(b.promCal) || 0) * dias);
+            const bal = Math.round(dias * metaRef - totalCons);
+            const depK = Number(b.totalKcalDeporteSem) || 0;
+            const depM = Number(b.totalMinDeporteSem) || 0;
+            const neto = bal + depK;
+            cierreObj = {
+              dias, totalConsumido: totalCons, metaAcum: dias * metaRef,
+              balance: bal, excedenteKcal: bal < 0 ? Math.abs(bal) : 0,
+              promDia: Math.round(Number(b.promCal) || 0), metaCal: metaRef,
+              totalKcalDeporte: depK, totalMinDeporte: depM, balanceNetoConDeporte: neto,
+              estadoCompensacion: bal >= 0 ? 'en_meta' : (depK <= 0 ? 'excedido' : (neto >= 0 ? 'compensado' : 'parcial')),
+              fechaInicio: sumarDiasLocal(ev.fecha, -6), fechaFin: ev.fecha,
+              rangoCorto: (ev.fecha || '').split('-').reverse().slice(0, 2).join('/')
+            };
+          }
+        }
+      }
+
+      let balObj = ev.balanceSemanal || null;
+      if (cierreObj?.fechaFin && (!balObj || balObj.diasConComida === 0)) {
+        const balVivo = calcularBalanceSemanal(cierreObj.fechaFin);
+        if (balVivo.diasConComida > 0) balObj = balVivo;
+      }
+      return { cierreObj, balObj };
+    }
+
+    function construirDetalleExpandidoSemanaHtml(ev, prevEv, cierreObj, balObj) {
+      const fmtD = (v, unit) => {
+        if (v === null || v === undefined || Number.isNaN(v)) return '';
+        const r = Math.round(v * 10) / 10;
+        if (r === 0) return '<span class="text-slate-400"> (=)</span>';
+        return `<span class="text-slate-300"> (${r > 0 ? '+' : ''}${r}${unit})</span>`;
+      };
+      const dPeso = prevEv ? fmtD(ev.peso - prevEv.peso, 'kg') : '';
+      const dCint = (prevEv && ev.cintura && prevEv.cintura) ? fmtD(ev.cintura - prevEv.cintura, 'cm') : '';
+      const dGras = (prevEv && ev.bf !== null && ev.bf !== undefined && prevEv.bf !== null && prevEv.bf !== undefined) ? fmtD(ev.bf - prevEv.bf, '%') : '';
+      const dMag = (prevEv && ev.lbm !== null && ev.lbm !== undefined && prevEv.lbm !== null && prevEv.lbm !== undefined) ? fmtD(ev.lbm - prevEv.lbm, 'kg') : '';
+
+      const medidasHtml = [
+        `<div>Peso: <strong class="text-white">${ev.peso} kg</strong>${dPeso}</div>`,
+        ev.cintura ? `<div>Cintura: <strong class="text-white">${ev.cintura} cm</strong>${dCint}</div>` : '',
+        ev.cuello ? `<div>Cuello: <strong class="text-white">${ev.cuello} cm</strong></div>` : '',
+        ev.cadera ? `<div>Cadera: <strong class="text-white">${ev.cadera} cm</strong></div>` : '',
+        ev.brazo ? `<div>Brazo: <strong class="text-white">${ev.brazo} cm</strong></div>` : '',
+        ev.muslo ? `<div>Muslo: <strong class="text-white">${ev.muslo} cm</strong></div>` : '',
+        (ev.bf !== null && ev.bf !== undefined) ? `<div>% Grasa: <strong class="text-white">${ev.bf}%</strong>${dGras}</div>` : '',
+        (ev.lbm !== null && ev.lbm !== undefined) ? `<div>Masa Magra: <strong class="text-emerald-400">${ev.lbm} kg</strong>${dMag}</div>` : '',
+        (ev.whtr !== null && ev.whtr !== undefined) ? `<div>Cint/Alt: <strong class="text-white">${ev.whtr}</strong></div>` : ''
+      ].filter(Boolean).join('');
+
+      if (ev.esInicio) {
+        return `
+          <div class="bg-slate-900/90 border border-sky-500/30 rounded-xl p-2.5 space-y-1.5 text-[10px]">
+            <div class="font-extrabold text-sky-300">📌 Registro Inicial (${(ev.fecha || '').split('-').reverse().join('/')}) — Punto de partida</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1 text-slate-300">${medidasHtml}</div>
+            <p class="text-[9px] text-slate-400">Tus semanas cerradas comparan la evolución física desde estas medidas base.</p>
+          </div>
+        `;
+      }
+
+      const ver = formatearVeredictoDeporte(cierreObj);
+      let calBlock = '<div class="text-slate-400">Sin comidas registradas en este ciclo.</div>';
+      if (cierreObj && cierreObj.dias > 0) {
+        const totC = Math.round(Number(cierreObj.totalConsumido) || 0).toLocaleString();
+        const metC = Math.round(Number(cierreObj.metaAcum) || 0).toLocaleString();
+        calBlock = `
+          <div class="flex flex-wrap justify-between gap-2">
+            <span>Consumido (${cierreObj.dias}d): <strong class="text-white">${totC} / ${metC} kcal</strong> (prom ${cierreObj.promDia}/d)</span>
+            <strong class="${ver.clsCal}">${ver.etiquetaCal}</strong>
+          </div>
+        `;
+      }
+
+      const depRango = (cierreObj?.fechaInicio && cierreObj?.fechaFin)
+        ? resumirDeportesPorRango(cierreObj.fechaInicio, cierreObj.fechaFin)
+        : { totalMin: cierreObj?.totalMinDeporte || 0, totalKcal: cierreObj?.totalKcalDeporte || 0, porDeporte: [] };
+      const listaDepHtml = depRango.porDeporte.length > 0
+        ? depRango.porDeporte.map(d => `<span class="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-200">${escHtmlDep(d.icono)} ${escHtmlDep(d.nombre)} ${d.sesiones}× (${d.minutos}m • ~${d.kcal} kcal)</span>`).join(' ')
+        : (cierreObj && cierreObj.totalKcalDeporte > 0
+          ? `<span class="text-emerald-200">🏃 ${cierreObj.totalMinDeporte} min · ~${cierreObj.totalKcalDeporte} kcal</span>`
+          : '<span class="text-slate-500">Sin deportes registrados en este período.</span>');
+
+      let macrosYCalidadHtml = '';
+      if (balObj && balObj.diasConComida > 0) {
+        const ayTxt = balObj.promAyunoMin !== null && balObj.promAyunoMin !== undefined
+          ? `${Math.floor(balObj.promAyunoMin / 60)}h ${String(balObj.promAyunoMin % 60).padStart(2, '0')}m`
+          : '-';
+        macrosYCalidadHtml = `
+          <div class="grid grid-cols-4 gap-1 text-center pt-1 border-t border-slate-800/80 text-[9px]">
+            <div class="bg-slate-950 rounded-lg p-1"><span class="text-blue-400 block">Prot/d</span><strong class="text-white">${balObj.promProt}g (${balObj.pctProt}%)</strong></div>
+            <div class="bg-slate-950 rounded-lg p-1"><span class="text-amber-400 block">Carbs/d</span><strong class="text-white">${balObj.promCarb}g (${balObj.pctCarb}%)</strong></div>
+            <div class="bg-slate-950 rounded-lg p-1"><span class="text-rose-400 block">Gras/d</span><strong class="text-white">${balObj.promGras}g (${balObj.pctGras}%)</strong></div>
+            <div class="bg-slate-950 rounded-lg p-1"><span class="text-sky-300 block">💧 Hidrat</span><strong class="text-white">${((Number(balObj.promAguaMl) || 0) / 1000).toFixed(2)}L/d</strong></div>
+          </div>
+          <div class="flex flex-wrap gap-2 text-[9px] text-slate-300 pt-0.5">
+            <span>🥦 Fibra ${balObj.promFibra}g</span>
+            <span>🧂 Sodio ${balObj.promSodio}mg</span>
+            <span>🍎 Colac ${balObj.promColaciones}/d</span>
+            <span>🍽️ Sac ${balObj.promSaciedad ?? '-'}/10</span>
+            <span>🌙 Ayuno ${ayTxt}</span>
+            ${balObj.pctNatural !== null && balObj.pctNatural !== undefined ? `<span>🥗 ${balObj.pctNatural}% Nat.</span>` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2 text-[10px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-emerald-400">📅 ${ev.tituloSem} (${escHtmlDep(cierreObj?.rangoCorto || (ev.fecha || '').split('-').reverse().slice(0, 2).join('/'))})</span>
+            <strong class="${ver.cls}">Neto: ${ver.texto}</strong>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1 text-slate-300 pb-1 border-b border-slate-800/80">${medidasHtml}</div>
+          <div class="space-y-1 text-slate-300">${calBlock}</div>
+          <div class="space-y-1">
+            <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Actividad física acumulada</span>
+            <div class="flex flex-wrap gap-1 text-[9px]">${listaDepHtml}</div>
+          </div>
+          ${macrosYCalidadHtml}
+        </div>
+      `;
+    }
+
     function guardarEvaluacionSemanal(silencioso = false) {
       recalcularPerfilSilencioso();
       const hoy = fechaHoyLocal();
       let fechaInicio = localStorage.getItem("nutrifit_fecha_inicio");
-      if (!fechaInicio) {
-        fechaInicio = hoy;
-        localStorage.setItem("nutrifit_fecha_inicio", fechaInicio);
-      }
-      const diffDias = Math.max(0, Math.round((new Date(hoy) - new Date(fechaInicio)) / 86400000));
-      const semana = Math.floor(diffDias / 7) + 1;
-
       let lista = [];
       try { lista = JSON.parse(localStorage.getItem("nutrifit_evaluaciones") || "[]"); } catch (e) {}
 
-      const balanceSemanal = calcularBalanceSemanal(hoy);
+      if (!fechaInicio) {
+        fechaInicio = lista.length > 0 ? [...lista].sort((a, b) => a.fecha.localeCompare(b.fecha))[0].fecha : hoy;
+        localStorage.setItem("nutrifit_fecha_inicio", fechaInicio);
+      }
+
+      const normPrev = normalizarEvaluacionesConSemanas(lista, fechaInicio);
+      const fechaBase = normPrev.fechaBase.localeCompare(hoy) <= 0 ? normPrev.fechaBase : hoy;
+      const diffHoy = Math.max(0, diasEntreFechasLocal(fechaBase, hoy));
+      const esPrimerReg = (lista.length === 0 && diffHoy < 5) || (lista.length === 1 && lista[0].fecha === hoy && diffHoy < 5);
+
+      const cierreSemanal = esPrimerReg ? null : calcularPresupuestoSemanal(hoy, 'cierre');
+      const balanceSemanal = esPrimerReg
+        ? null
+        : calcularBalanceSemanal((cierreSemanal && cierreSemanal.fechaFin) || hoy);
 
       const registro = {
         id: Date.now(),
         fecha: hoy,
-        semana,
+        semana: esPrimerReg ? 0 : Math.max(1, Math.floor((diffHoy + 2) / 7)),
+        esInicio: esPrimerReg,
         peso: perfil.peso,
         cintura: perfil.cintura,
         cuello: perfil.cuello,
@@ -2689,6 +3071,7 @@
         bf: perfil.bf,
         lbm: perfil.lbm,
         whtr: perfil.whtr,
+        cierreSemanal,
         balanceSemanal
       };
 
@@ -2696,7 +3079,17 @@
       if (idxHoy !== -1) lista[idxHoy] = registro;
       else lista.push(registro);
 
-      localStorage.setItem("nutrifit_evaluaciones", JSON.stringify(lista));
+      const normFinal = normalizarEvaluacionesConSemanas(lista, fechaBase);
+      const listaPersist = normFinal.items.map(it => ({
+        ...it,
+        semana: it.semNum,
+        esInicio: it.esInicio
+      }));
+      localStorage.setItem("nutrifit_fecha_inicio", normFinal.fechaBase);
+      localStorage.setItem("nutrifit_evaluaciones", JSON.stringify(listaPersist));
+
+      const regFinal = normFinal.items.find(it => it.fecha === hoy) || { semNum: registro.semana, esInicio: esPrimerReg, tituloSem: esPrimerReg ? 'Registro Inicial' : `Semana ${registro.semana}` };
+
       try {
         let pesajes = JSON.parse(localStorage.getItem('nutrifit_pesajes') || '[]');
         if (!Array.isArray(pesajes)) pesajes = [];
@@ -2710,12 +3103,21 @@
       } catch (_) {}
       controlPospuestoHoy = false;
       renderizarEvaluacionesSemanales();
+      actualizarDashboardDiario();
       ocultarAlertasControl();
       if (!silencioso) {
-        const notaExtra = balanceSemanal.diasConComida > 0
-          ? `\n📊 Balance (${balanceSemanal.diasConComida} días): ${balanceSemanal.promCal} kcal | Prot ${balanceSemanal.promProt}g (${balanceSemanal.pctProt}%) | Carbos ${balanceSemanal.promCarb}g (${balanceSemanal.pctCarb}%) | Colaciones ${balanceSemanal.promColaciones}/día.`
+        if (regFinal.esInicio) {
+          alert(`✅ Registro Inicial guardado (${hoy}). Será tu base de comparación; la Semana 1 cerrará en tu próximo corte semanal.`);
+          return;
+        }
+        const ver = formatearVeredictoDeporte(cierreSemanal);
+        const notaCierre = cierreSemanal && cierreSemanal.dias > 0
+          ? `\n📅 Cierre (${cierreSemanal.rangoCorto}): ${ver.etiquetaCal} kcal • 🏃 ${cierreSemanal.totalKcalDeporte} kcal dep. → ${ver.texto}`
           : '';
-        alert(`✅ Semana ${semana} guardada (${hoy}).${notaExtra}\nRevisá tus recomendaciones detalladas en Perfil → Seguimiento Semanal.`);
+        const notaExtra = balanceSemanal && balanceSemanal.diasConComida > 0
+          ? `\n📊 Prom (${balanceSemanal.diasConComida}d): ${balanceSemanal.promCal} kcal | P:${balanceSemanal.promProt}g | C:${balanceSemanal.promCarb}g`
+          : '';
+        alert(`✅ ${regFinal.tituloSem} guardada (${hoy}).${notaCierre}${notaExtra}\nRevisá la tabla semanal en Perfil → Seguimiento Semanal.`);
       }
     }
 
@@ -2724,6 +3126,8 @@
       localStorage.setItem("nutrifit_profile", JSON.stringify(perfil));
       controlPospuestoHoy = false;
       verificarControlSemanalObligatorio(false);
+      actualizarDashboardDiario();
+      renderizarEvaluacionesSemanales();
     }
 
     function ocultarAlertasControl() {
@@ -2742,6 +3146,40 @@
       document.getElementById('ctrlMuslo').value = perfil.muslo || '';
       const sub = document.getElementById('subtituloModalControl');
       if (sub && motivo) sub.innerText = motivo;
+
+      const cierreBox = document.getElementById('resumenCierreSemanalModal');
+      if (cierreBox) {
+        const cierre = calcularPresupuestoSemanal(fechaHoyLocal(), 'cierre');
+        if (cierre.dias > 0 || cierre.totalKcalDeporte > 0) {
+          const ver = formatearVeredictoDeporte(cierre);
+          cierreBox.classList.remove('hidden');
+          cierreBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-amber-300">📊 Cierre semanal (${cierre.rangoCorto})</span>
+              <span class="text-[10px] text-slate-400">${cierre.dias}d reg.</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                <span class="text-slate-400 block">Calorías</span>
+                <strong class="${ver.clsCal}">${ver.etiquetaCal}</strong>
+              </div>
+              <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                <span class="text-slate-400 block">Deporte</span>
+                <strong class="text-emerald-300">🏃 ${cierre.totalKcalDeporte.toLocaleString()}</strong>
+                <span class="block text-[9px] text-slate-400">${cierre.totalMinDeporte}m</span>
+              </div>
+              <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                <span class="text-slate-400 block">Neto</span>
+                <strong class="${ver.cls}">${ver.texto}</strong>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-400">Al guardar este control queda registrado en la tabla semanal y el nuevo ciclo arranca en 0.</p>
+          `;
+        } else {
+          cierreBox.classList.add('hidden');
+          cierreBox.innerHTML = '';
+        }
+      }
       document.getElementById('modalControlObligatorio').classList.remove('hidden');
     }
 
@@ -2947,6 +3385,7 @@
     }
 
     function renderizarEvaluacionesSemanales() {
+      aplicarEstadoVistaSemanal();
       renderizarPanelBalanceSemanal();
       renderizarPanelCoachingAdaptativo();
       renderizarGraficosEvolucion();
@@ -2955,18 +3394,72 @@
       const listEl = document.getElementById('listaEvaluacionesSemanales');
       if (!resEl || !listEl) return;
 
-      const fechaInicio = localStorage.getItem("nutrifit_fecha_inicio");
-      let lista = [];
-      try { lista = JSON.parse(localStorage.getItem("nutrifit_evaluaciones") || "[]"); } catch (e) {}
-      lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
+      const hoy = fechaHoyLocal();
+      const fechaInicioStored = localStorage.getItem("nutrifit_fecha_inicio");
+      let listaRaw = [];
+      try { listaRaw = JSON.parse(localStorage.getItem("nutrifit_evaluaciones") || "[]"); } catch (e) {}
+
+      const norm = normalizarEvaluacionesConSemanas(listaRaw, fechaInicioStored);
+      const lista = norm.items;
+      const fechaInicio = norm.items.length > 0 ? norm.fechaBase : fechaInicioStored;
 
       if (subEl) {
-        subEl.innerText = fechaInicio ? `Inicio: ${fechaInicio.split('-').reverse().join('/')} • Control semanal` : "Tocá 'Registrar Semana' para fijar tu punto de partida";
+        const diaCorte = perfil.diaControlSemanal || 'Lunes';
+        subEl.innerText = fechaInicio
+          ? `Inicio: ${fechaInicio.split('-').reverse().join('/')} • Semana ${norm.semanaEnCurso} en curso (corte ${diaCorte})`
+          : `Corte semanal configurado los ${diaCorte} • Reinicia a 0 ese día`;
       }
 
+      const cicloAct = calcularPresupuestoSemanal(hoy, 'ciclo_actual');
+      const verAct = formatearVeredictoDeporte(cicloAct);
+      const infoCiclo = obtenerInfoCicloSemanal(hoy);
+      const prevCiclo = calcularPresupuestoSemanal(hoy, 'ciclo_anterior');
+      const prevGuardado = lista.some(ev =>
+        ev.cierreSemanal?.fechaFin === infoCiclo.finCicloAnterior || ev.fecha === infoCiclo.inicioCicloActual
+      );
+
+      let cierrePendienteHtml = '';
+      if ((cicloAct.esDiaCorte || (!prevGuardado && (prevCiclo.dias > 0 || prevCiclo.totalKcalDeporte > 0))) && !prevGuardado && (prevCiclo.dias > 0 || prevCiclo.totalKcalDeporte > 0)) {
+        const verPrev = formatearVeredictoDeporte(prevCiclo);
+        cierrePendienteHtml = `
+          <div class="bg-amber-500/10 border border-amber-500/35 rounded-xl p-2.5 flex items-center justify-between gap-2 text-[10px]">
+            <div class="min-w-0">
+              <span class="font-extrabold text-amber-300 block">📋 Cierre semana anterior (${prevCiclo.rangoCorto})</span>
+              <span class="text-slate-200">${verPrev.etiquetaCal} • 🏃 ${prevCiclo.totalKcalDeporte} kcal dep. → <strong class="${verPrev.cls}">${verPrev.texto}</strong></span>
+            </div>
+            <button type="button" onclick="guardarEvaluacionSemanal()" class="shrink-0 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-2.5 py-1.5 rounded-lg active:scale-95">Guardar</button>
+          </div>
+        `;
+      }
+
+      const cicloActualHtml = `
+        <div class="bg-slate-950 border border-sky-500/30 rounded-2xl p-3 text-[11px] space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-sky-300">📅 Semana ${norm.semanaEnCurso} en curso (${cicloAct.rangoCorto})</span>
+            <span class="text-[10px] text-slate-400">Corte: ${cicloAct.diaCorte}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+              <span class="text-slate-400 block">Calorías (${cicloAct.dias}d)</span>
+              <strong class="${verAct.clsCal}">${verAct.etiquetaCal}</strong>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+              <span class="text-slate-400 block">Deporte</span>
+              <strong class="text-emerald-300">🏃 ${cicloAct.totalKcalDeporte.toLocaleString()}</strong>
+              <span class="block text-[9px] text-slate-400">${cicloAct.totalMinDeporte} min</span>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+              <span class="text-slate-400 block">Neto c/ Dep.</span>
+              <strong class="${verAct.cls}">${verAct.texto}</strong>
+            </div>
+          </div>
+          ${cierrePendienteHtml}
+        </div>
+      `;
+
       if (lista.length === 0) {
-        resEl.innerHTML = '';
-        listEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">Todavía no guardaste evaluaciones semanales. Cargá tu peso y medidas arriba y tocá "Registrar Semana".</p>';
+        resEl.innerHTML = cicloActualHtml;
+        listEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">Todavía no guardaste registros en la tabla semanal. Tocá "Registrar Semana" para fijar tu Registro Inicial y luego archivar cada corte de los ' + escHtmlDep(cicloAct.diaCorte) + '.</p>';
         return;
       }
 
@@ -2982,9 +3475,9 @@
       const dBf = (ultima.bf !== null && primera.bf !== null) ? (ultima.bf - primera.bf) : null;
       const dLbm = (ultima.lbm !== null && primera.lbm !== null) ? (ultima.lbm - primera.lbm) : null;
 
-      resEl.innerHTML = `
+      resEl.innerHTML = cicloActualHtml + `
         <div class="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3 text-[11px] space-y-1">
-          <div class="font-bold text-emerald-400">Evolución desde Semana ${primera.semana} hasta Semana ${ultima.semana}:</div>
+          <div class="font-bold text-emerald-400">Evolución corporal desde ${escHtmlDep(primera.tituloSem)} hasta ${escHtmlDep(ultima.tituloSem)}:</div>
           <div class="grid grid-cols-2 gap-1.5 text-slate-300">
             <div>Peso: <strong class="text-white">${fmtDelta(dPeso, ' kg')}</strong></div>
             <div>Cintura: <strong class="text-white">${fmtDelta(dCint, ' cm')}</strong></div>
@@ -2994,30 +3487,125 @@
         </div>
       `;
 
-      listEl.innerHTML = [...lista].reverse().map(ev => {
-        const f = ev.fecha.split('-').reverse().join('/');
-        const medidas = [
-          ev.cintura ? `Cint ${ev.cintura}cm` : null,
-          ev.brazo ? `Brazo ${ev.brazo}cm` : null,
-          ev.muslo ? `Muslo ${ev.muslo}cm` : null,
-          ev.bf !== null ? `${ev.bf}% grasa` : null
-        ].filter(Boolean).join(' • ');
-        const bal = ev.balanceSemanal;
-        const balHtml = (bal && bal.diasConComida > 0)
-          ? `<div class="text-[10px] text-emerald-300/90 mt-1">📊 Prom: ${bal.promCal} kcal • P:${bal.promProt}g (${bal.pctProt}%) • C:${bal.promCarb}g (${bal.pctCarb}%) • Colac: ${bal.promColaciones}/d</div>`
+      let sumBalCal = 0;
+      let sumDepKcal = 0;
+      let sumDepMin = 0;
+      let cantConBalance = 0;
+
+      const filasConDetalle = lista.map((ev, idx) => {
+        const prevEv = idx > 0 ? lista[idx - 1] : null;
+        const { cierreObj, balObj } = obtenerCierreYBalanceParaSemana(ev, idx, lista);
+        const tieneData = Boolean(!ev.esInicio && cierreObj && (cierreObj.dias > 0 || cierreObj.totalKcalDeporte > 0));
+        if (tieneData) {
+          sumBalCal += Number(cierreObj.balance) || 0;
+          sumDepKcal += Number(cierreObj.totalKcalDeporte) || 0;
+          sumDepMin += Number(cierreObj.totalMinDeporte) || 0;
+          cantConBalance++;
+        }
+        return { ev, prevEv, cierreObj, balObj, tieneData };
+      });
+
+      const filasTablaHtml = [...filasConDetalle].reverse().map(({ ev, prevEv, cierreObj, balObj, tieneData }) => {
+        const fCorta = (ev.fecha || '').split('-').reverse().slice(0, 2).join('/');
+        const ver = formatearVeredictoDeporte(cierreObj);
+        const periodo = escHtmlDep(ev.esInicio ? fCorta : (cierreObj?.rangoCorto || fCorta));
+        const dPesoFila = prevEv ? Math.round((ev.peso - prevEv.peso) * 10) / 10 : null;
+        const dPesoBadge = dPesoFila !== null && dPesoFila !== 0
+          ? ` <span class="text-[9px] ${dPesoFila < 0 ? 'text-emerald-400' : 'text-amber-300'}">${dPesoFila > 0 ? '+' : ''}${dPesoFila}</span>`
           : '';
+        const medExtra = [
+          ev.cintura ? `C:${ev.cintura}` : null,
+          ev.bf !== null && ev.bf !== undefined ? `${ev.bf}%` : null
+        ].filter(Boolean).join(' • ');
+
+        const estaExpandida = todasSemanasExpandido || semanasExpandidas.has(String(ev.id));
+        const colCaloriasHtml = ev.esInicio
+          ? '<span class="text-[9px] font-bold text-sky-300 bg-sky-500/10 border border-sky-500/25 px-1.5 py-0.5 rounded">Base inicial</span>'
+          : (tieneData ? `<span class="font-bold ${ver.clsCal}">${ver.etiquetaCal}</span>` : '<span class="text-slate-500">—</span>');
+        const colDepHtml = ev.esInicio
+          ? '<span class="text-slate-500">—</span>'
+          : ((cierreObj && cierreObj.totalKcalDeporte > 0)
+            ? `<div class="font-bold text-emerald-300">🏃 ${cierreObj.totalKcalDeporte}</div><div class="text-[9px] text-slate-400">${cierreObj.totalMinDeporte}m</div>`
+            : '<span class="text-slate-500">0</span>');
+        const colNetoHtml = ev.esInicio
+          ? `<span class="text-[9px] text-slate-400">${fCorta}</span>`
+          : (tieneData ? `<span class="font-extrabold ${ver.cls}">${ver.texto}</span>` : '<span class="text-slate-500">—</span>');
+
+        const detalleRowHtml = estaExpandida
+          ? `<tr class="bg-slate-950/60" data-detalle-semana="${ev.id}"><td colspan="6" class="pb-2.5 pt-1 px-1">${construirDetalleExpandidoSemanaHtml(ev, prevEv, cierreObj, balObj)}</td></tr>`
+          : '';
+
         return `
-          <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex items-center justify-between gap-2 text-xs">
-            <div>
-              <span class="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Semana ${ev.semana} • ${f}</span>
-              <div class="text-white font-bold mt-1">${ev.peso} kg ${ev.lbm ? `<span class="text-emerald-400 font-semibold">(${ev.lbm} kg magros)</span>` : ''}</div>
-              ${medidas ? `<div class="text-[10px] text-slate-400 mt-0.5">${medidas}</div>` : ''}
-              ${balHtml}
-            </div>
-            <button type="button" onclick="borrarEvaluacionSemanal(${ev.id})" class="text-rose-400 px-2 py-1 rounded-lg bg-slate-900 text-[11px]">🗑️</button>
-          </div>
+          <tr onclick="toggleDetalleSemana('${ev.id}')" class="border-t border-slate-800/80 align-middle cursor-pointer hover:bg-slate-900/50 transition">
+            <td class="py-2 pr-2">
+              <div class="font-extrabold ${ev.esInicio ? 'text-sky-300' : 'text-emerald-400'}">${escHtmlDep(ev.etiquetaSem)} <span class="text-[9px] text-slate-400">${estaExpandida ? '▴' : '▾'}</span></div>
+              <div class="text-[9px] text-slate-400">${periodo}</div>
+            </td>
+            <td class="py-2 pr-2">
+              <div class="font-bold text-white">${ev.peso} kg${dPesoBadge}</div>
+              ${medExtra ? `<div class="text-[9px] text-slate-400">${medExtra}</div>` : ''}
+            </td>
+            <td class="py-2 pr-2">${colCaloriasHtml}</td>
+            <td class="py-2 pr-2">${colDepHtml}</td>
+            <td class="py-2 pr-1">${colNetoHtml}</td>
+            <td class="py-2 text-right">
+              <button type="button" onclick="event.stopPropagation(); borrarEvaluacionSemanal(${ev.id})" class="text-rose-400 px-1.5 py-1 rounded-lg bg-slate-900 text-[10px]" title="Borrar registro">🗑️</button>
+            </td>
+          </tr>
+          ${detalleRowHtml}
         `;
       }).join('');
+
+      let tfootHtml = '';
+      if (cantConBalance > 0) {
+        const netoAcum = sumBalCal + sumDepKcal;
+        const estAcum = sumBalCal >= 0 ? 'en_meta' : (sumDepKcal <= 0 ? 'excedido' : (netoAcum >= 0 ? 'compensado' : 'parcial'));
+        const verAcum = formatearVeredictoDeporte({
+          dias: cantConBalance,
+          balance: sumBalCal,
+          totalKcalDeporte: sumDepKcal,
+          balanceNetoConDeporte: netoAcum,
+          estadoCompensacion: estAcum
+        });
+        tfootHtml = `
+          <tfoot class="border-t-2 border-slate-700 bg-slate-900/70">
+            <tr class="font-extrabold">
+              <td colspan="2" class="py-2 pl-2 pr-2 text-slate-200">Acumulado (${cantConBalance} sem)</td>
+              <td class="py-2 pr-2 ${verAcum.clsCal}">${verAcum.etiquetaCal}</td>
+              <td class="py-2 pr-2 text-emerald-300">🏃 ${sumDepKcal.toLocaleString()}<span class="block text-[9px] text-slate-400 font-normal">${sumDepMin}m</span></td>
+              <td colspan="2" class="py-2 pr-2 ${verAcum.cls}">${verAcum.texto}</td>
+            </tr>
+          </tfoot>
+        `;
+      }
+
+      listEl.innerHTML = `
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2 px-0.5">
+            <div>
+              <span class="text-xs font-extrabold text-white block">📊 Tabla de Registros Semanales</span>
+              <span class="text-[9px] text-slate-400">Tocá una fila para ampliar medidas, macros y deporte</span>
+            </div>
+            <button type="button" onclick="toggleExpandirTodasSemanas()" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 active:scale-95 shrink-0">${todasSemanasExpandido ? 'Simplificar ▴' : 'Ampliar todo ▾'}</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-[10px]">
+              <thead class="text-[9px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="pb-1.5 pr-2">Semana</th>
+                  <th class="pb-1.5 pr-2">Peso</th>
+                  <th class="pb-1.5 pr-2">Calorías</th>
+                  <th class="pb-1.5 pr-2">Deporte</th>
+                  <th class="pb-1.5 pr-1">Neto</th>
+                  <th class="pb-1.5 text-right"></th>
+                </tr>
+              </thead>
+              <tbody>${filasTablaHtml}</tbody>
+              ${tfootHtml}
+            </table>
+          </div>
+        </div>
+      `;
     }
 
     function guardarPerfilLocal() {
@@ -6284,28 +6872,149 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
       actualizarDashboardDiario();
     }
 
-    function calcularPresupuestoSemanal(fechaFinStr = null) {
-      const fin = fechaFinStr || fechaHoyLocal();
-      const [y, m, d] = fin.split('-').map(Number);
-      const base = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+    const MAPA_DIA_CORTE_SEMANAL = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+
+    function obtenerIndiceDiaCorte(nombreDia) {
+      const norm = String(nombreDia || 'Lunes')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      return MAPA_DIA_CORTE_SEMANAL[norm] !== undefined ? MAPA_DIA_CORTE_SEMANAL[norm] : 1;
+    }
+
+    function sumarDiasLocal(fechaStr, deltaDias) {
+      const [y, m, d] = (fechaStr || fechaHoyLocal()).split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDias, 12, 0, 0);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatearFechaCorta(fechaStr) {
+      const p = String(fechaStr || '').split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}` : String(fechaStr || '');
+    }
+
+    function obtenerInfoCicloSemanal(fechaRefStr = null, diaCorteOverride = null) {
+      const ref = fechaRefStr || fechaHoyLocal();
+      const diaCorte = diaCorteOverride || perfil.diaControlSemanal || 'Lunes';
+      const targetDow = obtenerIndiceDiaCorte(diaCorte);
+      const [y, m, d] = ref.split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+      const refDow = dt.getDay();
+      const diasDesdeCorte = (refDow - targetDow + 7) % 7;
+      const inicioCicloActual = sumarDiasLocal(ref, -diasDesdeCorte);
+
+      const fechasCicloActual = [];
+      for (let i = 0; i <= diasDesdeCorte; i++) {
+        fechasCicloActual.push(sumarDiasLocal(inicioCicloActual, i));
+      }
+
+      const inicioCicloAnterior = sumarDiasLocal(inicioCicloActual, -7);
+      const finCicloAnterior = sumarDiasLocal(inicioCicloActual, -1);
+      const fechasCicloAnterior = [];
+      for (let i = 0; i < 7; i++) {
+        fechasCicloAnterior.push(sumarDiasLocal(inicioCicloAnterior, i));
+      }
+
+      return {
+        diaCorte,
+        diasDesdeCorte,
+        esDiaCorte: diasDesdeCorte === 0,
+        inicioCicloActual,
+        finCicloActual: ref,
+        fechasCicloActual,
+        inicioCicloAnterior,
+        finCicloAnterior,
+        fechasCicloAnterior
+      };
+    }
+
+    function tieneActividadEnFechas(fechas) {
+      return (fechas || []).some(f => {
+        const calDia = getDiarioPorFecha(f).reduce((s, c) => s + (Number(c.calorias) || 0), 0);
+        const hayDep = typeof calcularResumenDeportesPorFecha === 'function'
+          ? calcularResumenDeportesPorFecha(f).sesiones.length > 0
+          : false;
+        return calDia > 0 || hayDep;
+      });
+    }
+
+    function calcularPresupuestoSemanal(fechaFinStr = null, modo = 'ciclo_actual', diaCorteOverride = null) {
+      const info = obtenerInfoCicloSemanal(fechaFinStr, diaCorteOverride);
+      let fechas = info.fechasCicloActual;
+      if (modo === 'ciclo_anterior') {
+        fechas = info.fechasCicloAnterior;
+      } else if (modo === 'cierre') {
+        fechas = (info.esDiaCorte && tieneActividadEnFechas(info.fechasCicloAnterior))
+          ? info.fechasCicloAnterior
+          : info.fechasCicloActual;
+      } else if (modo === 'ultimos_7') {
+        fechas = obtenerFechasUltimos7Dias(info.finCicloActual);
+      }
+
       const metaCal = Math.max(1, Number(perfil.caloriasMeta) || 2000);
       let dias = 0;
       let totalConsumido = 0;
-      for (let i = 6; i >= 0; i--) {
-        const dt = new Date(base);
-        dt.setDate(base.getDate() - i);
-        const f = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      let totalMinDeporte = 0;
+      let totalKcalDeporte = 0;
+      let diasDeporte = 0;
+
+      fechas.forEach(f => {
         const diario = getDiarioPorFecha(f);
         const calDia = diario.reduce((s, c) => s + (Number(c.calorias) || 0), 0);
         if (diario.length > 0 && calDia > 0) {
           dias++;
           totalConsumido += calDia;
         }
-      }
+        if (typeof calcularResumenDeportesPorFecha === 'function') {
+          const dep = calcularResumenDeportesPorFecha(f);
+          totalMinDeporte += Number(dep.totalMin) || 0;
+          totalKcalDeporte += Number(dep.totalKcal) || 0;
+          if (dep.sesiones && dep.sesiones.length > 0) diasDeporte++;
+        }
+      });
+
       const metaAcum = dias * metaCal;
       const balance = Math.round(metaAcum - totalConsumido);
+      const excedenteKcal = balance < 0 ? Math.abs(balance) : 0;
       const promDia = dias > 0 ? Math.round(totalConsumido / dias) : 0;
-      return { dias, totalConsumido, metaAcum, balance, promDia, metaCal };
+      const balanceNetoConDeporte = balance + totalKcalDeporte;
+      let estadoCompensacion = 'sin_datos';
+      if (dias > 0 || totalKcalDeporte > 0) {
+        if (balance >= 0) estadoCompensacion = 'en_meta';
+        else if (totalKcalDeporte <= 0) estadoCompensacion = 'excedido';
+        else estadoCompensacion = balanceNetoConDeporte >= 0 ? 'compensado' : 'parcial';
+      }
+
+      const fechaInicio = fechas[0] || info.finCicloActual;
+      const fechaFin = fechas[fechas.length - 1] || info.finCicloActual;
+      return {
+        dias,
+        totalConsumido,
+        metaAcum,
+        balance,
+        excedenteKcal,
+        promDia,
+        metaCal,
+        totalMinDeporte,
+        totalKcalDeporte,
+        diasDeporte,
+        balanceNetoConDeporte,
+        estadoCompensacion,
+        fechaInicio,
+        fechaFin,
+        rangoCorto: `${formatearFechaCorta(fechaInicio)}–${formatearFechaCorta(fechaFin)}`,
+        diaCorte: info.diaCorte,
+        esDiaCorte: info.esDiaCorte,
+        diasCiclo: fechas.length
+      };
+    }
+
+    function irASeguimientoSemanal() {
+      cambiarSeccion('perfil');
+      setTimeout(() => {
+        const target = document.getElementById('resumenEvolucionSemanal') || document.getElementById('listaEvaluacionesSemanales');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     }
 
     function renderizarTiraSemanalPrincipal() {
@@ -6707,13 +7416,27 @@ Regla: Devolvé SOLO el bloque JSON sin explicaciones ni markdown.
 
       const presEl = document.getElementById('dashPresupuestoSemanal');
       if (presEl) {
-        const pw = calcularPresupuestoSemanal(hoyReal);
+        const pw = calcularPresupuestoSemanal(hoyReal, 'ciclo_actual');
+        presEl.setAttribute('onclick', 'irASeguimientoSemanal()');
+        presEl.classList.add('cursor-pointer', 'hover:border-slate-700', 'transition');
         if (pw.dias === 0) {
-          presEl.innerHTML = `<span class="text-slate-400">📅 Presupuesto semanal</span><span class="font-bold text-slate-300">Sin registros en 7 días</span>`;
+          if (pw.esDiaCorte) {
+            const prev = calcularPresupuestoSemanal(hoyReal, 'ciclo_anterior');
+            const prevTxt = prev.dias > 0
+              ? `Cierre ${prev.rangoCorto}: ${prev.balance >= 0 ? `+${prev.balance.toLocaleString()} a favor` : `${Math.abs(prev.balance).toLocaleString()} extra`} ›`
+              : '0 kcal ›';
+            presEl.innerHTML = `<span class="text-slate-300 font-semibold">📅 Nuevo ciclo (${pw.diaCorte}) • En 0</span><span class="font-bold text-emerald-400 truncate">${prevTxt}</span>`;
+          } else {
+            presEl.innerHTML = `<span class="text-slate-400">📅 Ciclo desde ${pw.diaCorte}</span><span class="font-bold text-slate-300">Sin registros aún ›</span>`;
+          }
         } else if (pw.balance >= 0) {
-          presEl.innerHTML = `<span class="text-slate-400">📅 Semanal (${pw.dias}d • prom ${pw.promDia} kcal)</span><span class="font-extrabold text-emerald-400">+${pw.balance.toLocaleString()} kcal a favor</span>`;
+          const depTxt = pw.totalKcalDeporte > 0 ? ` • 🏃 ${pw.totalKcalDeporte.toLocaleString()}` : '';
+          presEl.innerHTML = `<span class="text-slate-400">📅 Desde ${pw.diaCorte} (${pw.dias}d • prom ${pw.promDia} kcal)</span><span class="font-extrabold text-emerald-400">+${pw.balance.toLocaleString()} kcal a favor${depTxt} ›</span>`;
         } else {
-          presEl.innerHTML = `<span class="text-slate-400">📅 Semanal (${pw.dias}d • prom ${pw.promDia} kcal)</span><span class="font-extrabold text-amber-400">${Math.abs(pw.balance).toLocaleString()} kcal sobre meta</span>`;
+          const depTag = pw.totalKcalDeporte > 0
+            ? ` • 🏃 ${pw.totalKcalDeporte.toLocaleString()} (${pw.balanceNetoConDeporte >= 0 ? '✅ comp.' : `+${Math.abs(pw.balanceNetoConDeporte).toLocaleString()} net`})`
+            : '';
+          presEl.innerHTML = `<span class="text-slate-400">📅 Desde ${pw.diaCorte} (${pw.dias}d • prom ${pw.promDia} kcal)</span><span class="font-extrabold text-amber-400">${Math.abs(pw.balance).toLocaleString()} kcal sobre meta${depTag} ›</span>`;
         }
       }
 
